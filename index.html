@@ -106,6 +106,10 @@ label{display:block;text-align:left;font-size:14px;color:#c3cffc;margin:6px 0}
   <div id="rcode"></div>
   <p>Достор «Кошулуу» баскычы менен ушул кодду жазышат. 10 жолу биринчи аткан утат.</p>
   <ul id="plist"></ul>
+  <div class="row" style="justify-content:center;flex-wrap:wrap">
+    <button class="btn ghost" id="tmode" hidden>Командалык оюн: өчүк</button>
+    <button class="btn ghost" id="tswap" hidden>Команданы алмаштыруу</button>
+  </div>
   <button class="btn" id="start" hidden>Оюнду баштоо</button>
   <p id="wait">Бөлмө ээси баштаганын күтүңүз…</p>
 </div></div>
@@ -124,7 +128,8 @@ label{display:block;text-align:left;font-size:14px;color:#c3cffc;margin:6px 0}
 <script>
 {
 const $=i=>document.getElementById(i),T=THREE,qs=new URLSearchParams(location.search);
-const GOAL=10;
+const GOAL=10;let teams=false;
+const goal=()=>teams?20:GOAL,myTm=()=>players[me.id]?.tm,mate=q=>teams&&q.tm==myTm();
 const COLORS=[['Кызыл','#d83a3a',[190,45,45]],['Көк','#2f5fd8',[45,75,190]],['Жашыл','#2f9e4f',[50,140,70]],['Сары','#e8c53a',[215,190,60]],['Кара','#222',[35,35,40]],['Ак','#eee',[210,210,210]]];
 const W=[
   {n:'Тапанча',dmg:25,rate:260,mag:12,rel:1300,auto:0,tol:0,kick:.03,snd:[1900,.22,.9]},
@@ -143,7 +148,7 @@ const markCol=()=>$('cols').querySelectorAll('button').forEach(b=>b.classList.to
 $('cols').addEventListener('click',e=>{const b=e.target.closest('button');if(b){me.col=+b.dataset.i;markCol()}});
 const lmsg=t=>$('lmsg').textContent=t;
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-const P=()=>({id:me.id,name:me.name,col:me.col,hp:100,k:0});
+const P=()=>({id:me.id,name:me.name,col:me.col,hp:100,k:0,tm:0});
 
 async function prep(){
   me.name=$('nm').value.trim().slice(0,12)||'Оюнчу';
@@ -164,9 +169,9 @@ $('host').addEventListener('click',async()=>{
   peer=new Peer('jmar-'+code,peerOpts());
   peer.on('open',id=>{me.id=id;players={[id]:P()};showRoom(code)});
   peer.on('connection',c=>{
-    c.on('open',()=>{conns.push(c);c.send({t:'roster',p:players});if(started)c.send({t:'start'})});
+    c.on('open',()=>{conns.push(c);c.send({t:'roster',p:players,teams});if(started)c.send({t:'start'})});
     c.on('data',m=>{handle(m);for(const x of conns)if(x!==c&&x.open)x.send(m)});
-    c.on('close',()=>{conns=conns.filter(x=>x!==c);delete players[c.peer];send({t:'roster',p:players})});
+    c.on('close',()=>{conns=conns.filter(x=>x!==c);delete players[c.peer];send({t:'roster',p:players,teams})});
   });
   peer.on('error',e=>lmsg('Байланыш катасы ('+e.type+'). Интернетти текшерип, кайра аракет кылыңыз.'));
 });
@@ -185,6 +190,8 @@ $('join').addEventListener('click',async()=>{
 });
 $('solo').addEventListener('click',async()=>{if(!await prep())return;mode='solo';me.id='me';players={me:P()};begin()});
 $('start').addEventListener('click',()=>send({t:'start'}));
+$('tmode').addEventListener('click',()=>{teams=!teams;send({t:'roster',p:players,teams})});
+$('tswap').addEventListener('click',()=>send({t:'team',id:me.id,tm:1-myTm()}));
 $('quit').addEventListener('click',()=>{run=false;started=false;trig=false;peer?.destroy();peer=conn=null;conns=[];host=false;mode='';players={};lmsg('');show('lobby')});
 $('again').addEventListener('click',()=>mode=='solo'?begin():host&&send({t:'reset'}));
 
@@ -192,8 +199,12 @@ function show(id){document.body.classList.toggle('play',!id);for(const s of['lob
 function showRoom(code){$('rcode').textContent=code;$('start').hidden=!host;$('wait').hidden=host;lmsg('');show('room');roster()}
 function roster(){
   const list=Object.values(players);
-  $('plist').innerHTML=list.map(p=>`<li><span class="dot" style="background:${COLORS[p.col][1]}"></span>${esc(p.name)}${p.id==me.id?' (сен)':''}</li>`).join('');
-  $('board').innerHTML=list.sort((a,b)=>b.k-a.k).map(p=>`<div class="${p.id==me.id?'me':''}"><i style="background:${COLORS[p.col][1]}"></i>${esc(p.name)} <b>${p.k}</b></div>`).join('')+(mode=='net'?`<div style="opacity:.7;font-size:12px">${GOAL} атууга чейин</div>`:'');
+  const tag=p=>teams?` · ${p.tm+1}-команда`:'',tsum=t=>list.filter(p=>p.tm==t).reduce((a,p)=>a+p.k,0);
+  $('plist').innerHTML=list.sort((a,b)=>teams?a.tm-b.tm:0).map(p=>`<li><span class="dot" style="background:${COLORS[p.col][1]}"></span>${esc(p.name)}${p.id==me.id?' (сен)':''}${tag(p)}</li>`).join('');
+  $('tmode').hidden=!host;$('tmode').textContent='Командалык оюн: '+(teams?'күйүк':'өчүк');$('tswap').hidden=!teams;
+  $('board').innerHTML=(teams?`<div>1-команда <b>${tsum(0)}</b> : <b>${tsum(1)}</b> 2-команда</div>`:'')
+    +list.sort((a,b)=>b.k-a.k).map(p=>`<div class="${p.id==me.id?'me':''}"><i style="background:${COLORS[p.col][1]}"></i>${esc(p.name)} <b>${p.k}</b>${teams?` <small>(${p.tm+1})</small>`:''}</div>`).join('')
+    +(mode=='net'?`<div style="opacity:.7;font-size:12px">${teams?'Команда ':''}${goal()} атууга чейин</div>`:'');
 }
 
 // ---------- network
@@ -201,8 +212,9 @@ function send(m){handle(m);if(host)for(const c of conns)c.open&&c.send(m);else i
 function handle(m){
   const p=players;
   switch(m.t){
-    case 'join': if(host&&!p[m.p.id]){p[m.p.id]=m.p;send({t:'roster',p})} break;
-    case 'roster': players=m.p;roster();break;
+    case 'join': if(host&&!p[m.p.id]){m.p.tm=Object.keys(p).length%2;p[m.p.id]=m.p;send({t:'roster',p,teams})} break;
+    case 'team': if(p[m.id])p[m.id].tm=m.tm;roster();break;
+    case 'roster': players=m.p;teams=!!m.teams;roster();break;
     case 'start': if(!started)begin();break;
     case 'reset': for(const q of Object.values(p)){q.k=0;q.hp=100}started=false;begin();break;
     case 'hit':
@@ -215,7 +227,7 @@ function handle(m){
     case 'kill':{const k=p[m.from],v=p[m.to];if(v)v.hp=0;if(k)k.k++;
       feed(`${k?esc(k.name):'?'} → ${v?esc(v.name):'?'} <small>(${W[m.w].n}${m.head?', башка':''})</small>`);
       if(m.from==me.id){tone(880,.08,'triangle',.25);tone(1320,.12,'triangle',.25,.09);pop('АТТЫҢ!')}
-      roster();if(k&&k.k>=GOAL)finish(k);break}
+      roster();if(k&&(teams?Object.values(p).filter(q=>q.tm==k.tm).reduce((a,q)=>a+q.k,0):k.k)>=goal())finish(k);break}
   }
   hpbar();
 }
@@ -233,8 +245,8 @@ function die(by){
 }
 function finish(k){
   run=false;started=false;trig=false;
-  $('endT').textContent=k.id==me.id?'ЖЕҢИШ!':'Жеңүүчү: '+k.name;
-  $('rank').innerHTML=Object.values(players).sort((a,b)=>b.k-a.k).map((p,i)=>`<li>${i+1}. <span class="dot" style="background:${COLORS[p.col][1]}"></span>${esc(p.name)}: ${p.k}</li>`).join('');
+  $('endT').textContent=teams?(k.tm==myTm()?'ЖЕҢИШ! ':'')+(k.tm+1)+'-команда утту':k.id==me.id?'ЖЕҢИШ!':'Жеңүүчү: '+k.name;
+  $('rank').innerHTML=Object.values(players).sort((a,b)=>b.k-a.k).map((p,i)=>`<li>${i+1}. <span class="dot" style="background:${COLORS[p.col][1]}"></span>${esc(p.name)}${teams?` (${p.tm+1}-команда)`:''}: ${p.k}</li>`).join('');
   $('again').hidden=!host;$('endW').textContent=host?'':'Бөлмө ээси кайра баштайт…';
   show('end');
 }
@@ -368,7 +380,7 @@ function fire(){
     const dmg=Math.round(w.dmg*(t.head?1.6:1));
     $('hm').classList.toggle('head',t.head);$('hm').style.opacity=1;setTimeout(()=>$('hm').style.opacity=0,120);tone(t.head?1700:1300,.05,'triangle',.2,.05);
     if(mode=='solo')pop((t.head?'Башка! ':'')+'+'+dmg);
-    else if(t.d.who)send({t:'hit',from:me.id,to:t.d.who.id,dmg,w:wi,head:t.head});
+    else if(t.d.who&&!mate(t.d.who))send({t:'hit',from:me.id,to:t.d.who.id,dmg,w:wi,head:t.head});
   }
   if(w.n=='Мылтык')clk(.35,700),clk(.5,1100);
   if(w.n=='Снайпер')clk(.5,1500),clk(.75,900);
@@ -395,7 +407,7 @@ function loop(){
     const col=hit?'#ff3b4f':'#ffffffaa',L=Math.min(w,h)*.18;ov.strokeStyle=col;ov.lineWidth=3;ov.beginPath();
     for(const[px,py,sx2,sy2]of[[x,y,1,1],[x+w,y,-1,1],[x,y+h,1,-1],[x+w,y+h,-1,-1]]){ov.moveTo(px+sx2*L,py);ov.lineTo(px,py);ov.lineTo(px,py+sy2*L)}
     ov.stroke();
-    if(d.who&&mode=='net'){ov.fillStyle=COLORS[d.who.col][1];ov.font='600 14px Rubik';ov.fillText(d.who.name+' '+d.who.hp+'%',x+4,y-6)}
+    if(d.who&&mode=='net'){ov.fillStyle=COLORS[d.who.col][1];ov.font='600 14px Rubik';ov.fillText(d.who.name+(mate(d.who)?' · досуң':' '+d.who.hp+'%'),x+4,y-6)}
   }
   $('cross').classList.toggle('on',on);
   requestAnimationFrame(loop);
