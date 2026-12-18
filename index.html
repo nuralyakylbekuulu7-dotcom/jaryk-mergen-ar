@@ -5,6 +5,13 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <title>Жарык Мерген AR</title>
 <meta name="theme-color" content="#0a0d24">
+<!-- added to the home screen it opens without browser bars (iOS Safari has no fullscreen API) -->
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Мерген AR">
 <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
 :root{--cy:#3ef2ff;--or:#ff8a2b;--rd:#ff3b4f;--ink:#eaf6ff}
@@ -20,7 +27,8 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0a0d24;color:var(--in
 #board .me{color:var(--cy)}
 #hpw{position:absolute;left:50%;top:12px;transform:translateX(-50%);width:min(36vw,260px);height:12px;border-radius:6px;background:#ffffff30;overflow:hidden}
 #hpb{position:absolute;inset:0 auto 0 0;width:100%;background:linear-gradient(90deg,var(--rd),var(--cy));transition:width .2s}
-#feed{position:absolute;right:max(14px,env(safe-area-inset-right));top:10px;text-align:right;font:600 14px Rubik;line-height:1.6}
+#quit{position:absolute;right:max(14px,env(safe-area-inset-right));top:8px;min-height:36px;padding:0 14px;border-radius:18px;border:2px solid #fff8;background:#0a0d2499;color:#fff;font:600 13px Rubik;pointer-events:auto}
+#feed{position:absolute;right:max(14px,env(safe-area-inset-right));top:52px;text-align:right;font:600 14px Rubik;line-height:1.6}
 #status{position:absolute;left:50%;top:34px;transform:translateX(-50%);font-size:13px;color:#ffd38a;white-space:nowrap}
 #cross{position:fixed;left:50%;top:50%;width:30px;height:30px;margin:-15px}
 #cross::before,#cross::after{content:"";position:absolute;background:#fff;box-shadow:0 0 3px #000}
@@ -69,6 +77,7 @@ label{display:block;text-align:left;font-size:14px;color:#c3cffc;margin:6px 0}
   <div id="board"></div>
   <div id="hpw"><i id="hpb"></i></div>
   <div id="status"></div>
+  <button id="quit">Чыгуу</button>
   <div id="feed"></div>
   <div id="cross"></div><div id="hm"></div><div id="pop"></div>
   <div id="weps"></div>
@@ -141,7 +150,7 @@ async function prep(){
   try{localStorage.setItem('jmName',me.name);localStorage.setItem('jmCol',me.col)}catch(e){}
   audio();
   // landscape like a handheld console; Android honours the lock, iOS shows the turn prompt
-  try{await document.documentElement.requestFullscreen?.({navigationUI:'hide'});await screen.orientation?.lock?.('landscape')}catch(e){}
+  try{const de=document.documentElement;await(de.requestFullscreen||de.webkitRequestFullscreen)?.call(de,{navigationUI:'hide'});await screen.orientation?.lock?.('landscape')}catch(e){}
   if(!isSecureContext){lmsg('Камера үчүн сайтты https:// аркылуу ачыңыз.');return false}
   if(!$('cam').srcObject)try{$('cam').srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:1280}},audio:false})}
   catch(e){lmsg('Камерага уруксат бериңиз: браузердин орнотуусунан камераны күйгүзүп, бетти жаңыртыңыз.');return false}
@@ -176,6 +185,7 @@ $('join').addEventListener('click',async()=>{
 });
 $('solo').addEventListener('click',async()=>{if(!await prep())return;mode='solo';me.id='me';players={me:P()};begin()});
 $('start').addEventListener('click',()=>send({t:'start'}));
+$('quit').addEventListener('click',()=>{run=false;started=false;trig=false;peer?.destroy();peer=conn=null;conns=[];host=false;mode='';players={};lmsg('');show('lobby')});
 $('again').addEventListener('click',()=>mode=='solo'?begin():host&&send({t:'reset'}));
 
 function show(id){document.body.classList.toggle('play',!id);for(const s of['lobby','room','end'])$(s).hidden=s!=id;$('hud').hidden=!!id}

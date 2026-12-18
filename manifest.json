@@ -1,0 +1,10 @@
+{
+  "name": "Жарык Мерген AR",
+  "short_name": "Мерген AR",
+  "start_url": ".",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#0a0d24",
+  "theme_color": "#0a0d24",
+  "icons": [{"src": "icon.png", "sizes": "512x512", "type": "image/png"}]
+}
