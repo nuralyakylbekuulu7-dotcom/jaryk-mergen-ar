@@ -132,13 +132,13 @@ const GOAL=10;let teams=false;
 const goal=()=>teams?20:GOAL,myTm=()=>players[me.id]?.tm,mate=q=>teams&&q.tm==myTm();
 const COLORS=[['Кызыл','#d83a3a',[190,45,45]],['Көк','#2f5fd8',[45,75,190]],['Жашыл','#2f9e4f',[50,140,70]],['Сары','#e8c53a',[215,190,60]],['Кара','#222',[35,35,40]],['Ак','#eee',[210,210,210]]];
 const W=[
-  {n:'Тапанча',dmg:25,rate:260,mag:12,rel:1300,auto:0,tol:0,kick:.03,snd:[1900,.22,.9]},
-  {n:'Автомат',dmg:14,rate:100,mag:30,rel:2100,auto:1,tol:0,kick:.02,snd:[1300,.17,.8]},
-  {n:'Мылтык',dmg:55,rate:850,mag:6,rel:2600,auto:0,tol:.18,kick:.07,snd:[650,.45,1.3]},
-  {n:'Снайпер',dmg:90,rate:1400,mag:5,rel:2900,auto:0,tol:-.05,kick:.08,snd:[2600,.6,1.2]}];
+  {n:'Тапанча',dmg:25,rate:260,mag:12,rel:1300,auto:0,tol:.12,kick:.03,snd:[1900,.22,.9]},
+  {n:'Автомат',dmg:14,rate:100,mag:30,rel:2100,auto:1,tol:.12,kick:.02,snd:[1300,.17,.8]},
+  {n:'Мылтык',dmg:55,rate:850,mag:6,rel:2600,auto:0,tol:.28,kick:.07,snd:[650,.45,1.3]},
+  {n:'Снайпер',dmg:90,rate:1400,mag:5,rel:2900,auto:0,tol:.06,kick:.08,snd:[2600,.6,1.2]}];
 
 let me={id:'',name:'',col:0},players={},host=false,peer=null,conns=[],conn=null,mode='',started=false,run=false,alive=true;
-let wi=0,ammo=W.map(w=>w.mag),reloading=0,lastShot=0,trig=false,model=null,dets=[];
+let detT=0,wi=0,ammo=W.map(w=>w.mag),reloading=0,lastShot=0,trig=false,model=null,dets=[];
 
 // ---------- lobby
 try{me.name=localStorage.getItem('jmName')||'';me.col=+localStorage.getItem('jmCol')||0}catch(e){}
@@ -354,7 +354,11 @@ function whoIs(b){
 async function detectLoop(){
   const v=$('cam');
   if(window.jm?.fake)dets=jm.fake;
-  else if(run&&v.readyState>=2&&v.videoWidth){try{dets=(await model.detect(v,6,.45)).filter(d=>d.class=='person').map(d=>({b:d.bbox,who:whoIs(d.bbox)}))}catch(e){}}
+  else if(run&&v.readyState>=2&&v.videoWidth){try{
+    // low threshold so a partly visible person (an arm, half a body) still counts
+    const f=(await model.detect(v,6,.25)).filter(d=>d.class=='person').map(d=>({b:d.bbox,who:whoIs(d.bbox)}));
+    // keep the last sighting briefly so a flickering partial detection can still be hit
+    if(f.length||performance.now()-detT>400){dets=f;detT=performance.now()}}catch(e){}}
   else dets=[];
   setTimeout(detectLoop,50);
 }
