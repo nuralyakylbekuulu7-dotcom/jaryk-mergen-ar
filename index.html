@@ -244,9 +244,15 @@ let popT;function pop(t){$('pop').textContent=t;$('pop').style.opacity=1;clearTi
 function hurt(){$('hit').style.opacity=1;setTimeout(()=>$('hit').style.opacity=0,220);navigator.vibrate?.(120);thump()}
 
 // ---------- sound (synthesised, no files)
-let ac,noise,out;
+let ac,noise,out,master;
 function audio(){
-  if(!ac){ac=new(window.AudioContext||window.webkitAudioContext)();out=ac.createDynamicsCompressor();out.connect(ac.destination);
+  // iOS: 'playback' keeps sound on even with the silent switch on (Safari 16.4+)
+  try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}
+  if(!ac){ac=new(window.AudioContext||window.webkitAudioContext)();
+    // drive -> soft clip -> limiter: loud and punchy without harsh digital clipping
+    const sh=ac.createWaveShaper(),k=new Float32Array(2048);for(let i=0;i<2048;i++)k[i]=Math.tanh((i/1023.5-1)*2.5);sh.curve=k;
+    master=ac.createDynamicsCompressor();master.threshold.value=-3;master.ratio.value=20;master.attack.value=.001;master.release.value=.08;
+    out=ac.createGain();out.gain.value=2.2;out.connect(sh).connect(master).connect(ac.destination);
     const b=ac.createBuffer(1,ac.sampleRate,ac.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;noise=b}
   ac.resume?.();
 }
@@ -256,6 +262,8 @@ function bang([f,dur,vol]){
   const s=ac.createBufferSource();s.buffer=noise;const lp=ac.createBiquadFilter();lp.type='lowpass';
   lp.frequency.setValueAtTime(f*4,t);lp.frequency.exponentialRampToValueAtTime(f/4,t+dur);s.connect(lp);env(lp,vol,dur);s.start(t);s.stop(t+dur);
   const o=ac.createOscillator();o.frequency.setValueAtTime(160,t);o.frequency.exponentialRampToValueAtTime(35,t+.2);env(o,vol*.9,.22);o.start(t);o.stop(t+.25);
+  // sharp supersonic crack on top
+  const s3=ac.createBufferSource();s3.buffer=noise;const hp=ac.createBiquadFilter();hp.type='highpass';hp.frequency.value=2500;s3.connect(hp);env(hp,vol*1.4,.05);s3.start(t);s3.stop(t+.05);
   // room echo tail
   const s2=ac.createBufferSource();s2.buffer=noise;const bp=ac.createBiquadFilter();bp.type='bandpass';bp.frequency.value=f/2;s2.connect(bp);env(bp,vol*.25,dur*2,.06);s2.start(t+.06);s2.stop(t+.06+dur*2);
 }
@@ -393,7 +401,7 @@ function loop(){
   requestAnimationFrame(loop);
 }
 loop();
-window.jm={send,fake:null,get players(){return players},me};// test hook
+window.jm={send,fake:null,get players(){return players},me,get ac(){return ac},get master(){return master},fire:()=>fire(),setWep:i=>setWep(i)};// test hook
 }
 </script>
 </body>
