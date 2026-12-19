@@ -52,9 +52,10 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0a0d24;color:var(--in
 #scope::before,#scope::after{content:"";position:absolute;left:50%;top:50%;background:#000;transform:translate(-50%,-50%)}
 #scope::before{width:80vmin;height:2px}#scope::after{width:2px;height:80vmin}
 #scope i{position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:var(--rd)}
-#turn{position:fixed;inset:0;display:none;place-items:center;padding:24px;text-align:center;background:#0a0d24f5;font:800 22px/1.4 Rubik;z-index:9}
-#turn b{display:block;font-size:60px;transform:rotate(90deg)}
-@media (orientation:portrait){body.play #turn{display:grid}}
+body.rot{position:fixed;left:0;top:0;width:var(--ph)!important;height:var(--pw)!important;transform-origin:0 0;transform:var(--rt) rotate(var(--ra))}
+body.rot #cam{inset:auto;left:50%;top:50%;width:var(--pw);height:var(--ph)}
+#flip{position:absolute;right:calc(max(14px,env(safe-area-inset-right)) + 84px);top:8px;min-height:36px;padding:0 12px;border-radius:18px;border:2px solid #fff8;background:#0a0d2499;color:#fff;font:600 16px Rubik;pointer-events:auto}
+body:not(.rot) #flip{display:none}
 #dead{position:fixed;inset:0;display:grid;place-items:center;background:#5a0010aa;font:800 28px Rubik;text-align:center;pointer-events:none}
 .scr{position:fixed;inset:0;display:grid;place-items:center;padding:16px;overflow:auto;background:radial-gradient(circle at 50% 70%,#25307acc,#0a0d24f2);text-align:center}
 .card{width:min(100%,440px)}
@@ -86,6 +87,7 @@ label{display:block;text-align:left;font-size:14px;color:#c3cffc;margin:6px 0}
   <div id="hpw"><i id="hpb"></i></div>
   <div id="status"></div>
   <button id="quit">Чыгуу</button>
+  <button id="flip" aria-label="Экранды тескери буруу">&#10226;</button>
   <div id="feed"></div>
   <div id="cross"></div><div id="hm"><svg viewBox="0 0 34 34" width="34" height="34"><path d="M4 4l8 8M30 4l-8 8M4 30l8-8M30 30l-8-8" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/></svg></div><div id="pop"></div>
   <div id="weps"></div>
@@ -96,7 +98,6 @@ label{display:block;text-align:left;font-size:14px;color:#c3cffc;margin:6px 0}
   <div id="dead" hidden><div><span id="deadT"></span><br><b id="rs">5</b></div></div>
 </div>
 
-<div id="turn"><div><b>&#9647;</b>Телефонду капталына буруңуз</div></div>
 <div class="scr" id="lobby"><div class="card">
   <h1>Жарык Мерген AR</h1>
   <p>2–4 оюнчу бир бөлмөдө, ар бири өз телефону менен. Камерадан досуңду тап, мээле, ат!</p>
@@ -137,6 +138,8 @@ label{display:block;text-align:left;font-size:14px;color:#c3cffc;margin:6px 0}
 <script>
 {
 const $=i=>document.getElementById(i),T=THREE,qs=new URLSearchParams(location.search);
+// iOS can't lock landscape: when it flips to portrait mid-game we rotate the game back (body.rot) and size things by these
+let rot=0,lastA=0;const VW=()=>rot?innerHeight:innerWidth,VH=()=>rot?innerWidth:innerHeight;
 const GOAL=10;let teams=false;
 const goal=()=>teams?20:GOAL,myTm=()=>players[me.id]?.tm,mate=q=>teams&&q.tm==myTm();
 const COLORS=[['Кызыл','#d83a3a',[190,45,45]],['Көк','#2f5fd8',[45,75,190]],['Жашыл','#2f9e4f',[50,140,70]],['Сары','#e8c53a',[215,190,60]],['Кара','#222',[35,35,40]],['Ак','#eee',[210,210,210]]];
@@ -202,10 +205,11 @@ $('solo').addEventListener('click',async()=>{if(!await prep())return;mode='solo'
 $('start').addEventListener('click',()=>send({t:'start'}));
 $('tmode').addEventListener('click',()=>{teams=!teams;send({t:'roster',p:players,teams})});
 $('tswap').addEventListener('click',()=>send({t:'team',id:me.id,tm:1-myTm()}));
+$('flip').addEventListener('click',()=>{lastA=-lastA;updRot()});
 $('quit').addEventListener('click',()=>{clearBots();run=false;started=false;trig=false;peer?.destroy();peer=conn=null;conns=[];host=false;mode='';players={};lmsg('');show('lobby')});
 $('again').addEventListener('click',()=>mode=='solo'?begin():host&&send({t:'reset'}));
 
-function show(id){document.body.classList.toggle('play',!id);for(const s of['lobby','room','end'])$(s).hidden=s!=id;$('hud').hidden=!!id}
+function show(id){document.body.classList.toggle('play',!id);for(const s of['lobby','room','end'])$(s).hidden=s!=id;$('hud').hidden=!!id;updRot()}
 function showRoom(code){$('rcode').textContent=code;$('start').hidden=!host;$('wait').hidden=host;lmsg('');show('room');roster()}
 function roster(){
   const list=Object.values(players);
@@ -376,8 +380,18 @@ function setWep(i){
 }
 $('weps').innerHTML=W.map((w,i)=>`<button data-i="${i}">${w.n}</button>`).join('');
 $('weps').addEventListener('pointerdown',e=>{const b=e.target.closest('button');if(b){e.stopPropagation();setWep(+b.dataset.i)}});
-const resize=()=>{R.setSize(innerWidth,innerHeight,false);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();const o=$('ov');o.width=innerWidth*devicePixelRatio;o.height=innerHeight*devicePixelRatio};
-addEventListener('resize',resize);resize();
+const resize=()=>{R.setSize(VW(),VH(),false);cam.aspect=VW()/VH();cam.updateProjectionMatrix();const o=$('ov');o.width=VW()*devicePixelRatio;o.height=VH()*devicePixelRatio};
+function updRot(){
+  const a=+(screen.orientation?.angle??window.orientation??0);
+  if(innerWidth>innerHeight)lastA=a==270||a==-90?-90:90;
+  // never seen landscape (e.g. portrait lock on): guess the side from the gyro; the ⟲ button fixes a wrong guess
+  else if(!lastA)lastA=gyro&&gyro.gamma>0?-90:90;
+  const r=document.body.classList.contains('play')&&innerHeight>innerWidth?lastA:0,B=document.body.style;
+  B.setProperty('--pw',innerWidth+'px');B.setProperty('--ph',innerHeight+'px');B.setProperty('--ra',r+'deg');
+  B.setProperty('--rt',r>0?'translate(var(--pw),0)':'translate(0,var(--ph))');
+  rot=r;document.body.classList.toggle('rot',!!r);loop.tf='';resize();
+}
+addEventListener('resize',updRot);addEventListener('orientationchange',()=>setTimeout(updRot,300));resize();
 
 // ---------- people detection
 async function loadModel(){
@@ -405,17 +419,21 @@ async function detectLoop(){
   else dets=[];
   setTimeout(detectLoop,50);
 }
-function toScreen(b){const v=$('cam'),s=Math.max(innerWidth/v.videoWidth,innerHeight/v.videoHeight),ox=(innerWidth-v.videoWidth*s)/2,oy=(innerHeight-v.videoHeight*s)/2;return[b[0]*s+ox,b[1]*s+oy,b[2]*s,b[3]*s]}
+function toScreen(b){
+  // video box in physical screen pixels (the video itself is never rotated), then into game coordinates
+  const v=$('cam'),W=innerWidth,H=innerHeight,s=Math.max(W/v.videoWidth,H/v.videoHeight),x=b[0]*s+(W-v.videoWidth*s)/2,y=b[1]*s+(H-v.videoHeight*s)/2,w=b[2]*s,h=b[3]*s;
+  return rot>0?[y,W-x-w,h,w]:rot<0?[H-y-h,x,h,w]:[x,y,w,h];
+}
 // clothing fallback: an arm or sleeve the detector missed still counts if the crosshair sits on an opponent's (colourful) clothing colour
 function clothHit(){
   const v=$('cam');if(mode!='net'||!v.videoWidth||performance.now()-seenT>2000)return null;
-  const s=Math.max(innerWidth/v.videoWidth,innerHeight/v.videoHeight),vx=(innerWidth/2-(innerWidth-v.videoWidth*s)/2)/s,vy=(innerHeight/2-(innerHeight-v.videoHeight*s)/2)/s;
+  const W=innerWidth,H=innerHeight,s=Math.max(W/v.videoWidth,H/v.videoHeight),vx=(W/2-(W-v.videoWidth*s)/2)/s,vy=(H/2-(H-v.videoHeight*s)/2)/s;
   sx.drawImage(v,vx-6,vy-6,12,12,0,0,12,12);const p=sx.getImageData(0,0,12,12).data;let c=[0,0,0];for(let i=0;i<p.length;i+=4){c[0]+=p[i];c[1]+=p[i+1];c[2]+=p[i+2]}c=c.map(x=>x/144);
   // shortcut: only red/blue/green/yellow (black/white match too many walls and shadows); real lighting may need a looser 70
   const q=Object.values(players).filter(q=>q.id!=me.id&&q.hp>0&&!mate(q)&&q.col<4).sort((a,b)=>cdist(COLORS[a.col][2],c)-cdist(COLORS[b.col][2],c))[0];
   return q&&cdist(COLORS[q.col][2],c)<70?{d:{who:q},head:false}:null;
 }
-function aimed(tol){const cx=innerWidth/2,cy=innerHeight/2;
+function aimed(tol){const cx=VW()/2,cy=VH()/2;
   for(const d of dets){const[x,y,w,h]=toScreen(d.b),ex=w*(tol+.12),ey=h*tol;if(cx>x-ex&&cx<x+w+ex&&cy>y-ey&&cy<y+h+ey)return{d,head:cy<y+h*.2}}return null}
 
 // ---------- orientation: world-fixed things (holes, bots) stay put while the phone turns
@@ -423,7 +441,7 @@ let gyro=null,yaw=0,pitch=0;
 const zee=new T.Vector3(0,0,1),eu=new T.Euler(),q0=new T.Quaternion(),q1=new T.Quaternion(-Math.SQRT1_2,0,0,Math.SQRT1_2);
 addEventListener('deviceorientation',e=>{if(e.alpha!=null)gyro=e});
 function aim(){
-  if(gyro){const d=T.MathUtils.degToRad,o=d(screen.orientation?.angle??window.orientation??0);
+  if(gyro){const d=T.MathUtils.degToRad,o=d(rot||(screen.orientation?.angle??window.orientation??0));
     eu.set(d(gyro.beta),d(gyro.alpha),-d(gyro.gamma),'YXZ');cam.quaternion.setFromEuler(eu).multiply(q1).multiply(q0.setFromAxisAngle(zee,-o))}
   else cam.rotation.set(pitch,yaw,0,'YXZ');
 }
@@ -449,7 +467,7 @@ function dropHole(h){h.m.parent?.remove(h.m);h.m.material.dispose()}
 // tracer streak from the muzzle to where the bullet went
 function tracer(to){const m=limb(scene,new T.MeshBasicMaterial({color:0xffe09a,transparent:true,blending:T.AdditiveBlending,depthWrite:false}),flash.getWorldPosition(new T.Vector3()).toArray(),to.toArray(),.005);fx.push({m,v:new T.Vector3(),life:.15,spark:1})}
 // blood / impact mist drawn on the 2D overlay at the crosshair
-const blood=[];function bleed(c='#b3001b'){for(let k=0;k<16;k++){const a=Math.random()*7,v=60+Math.random()*260;blood.push({x:innerWidth/2,y:innerHeight/2,vx:Math.cos(a)*v,vy:Math.sin(a)*v-60,r:2+Math.random()*4,life:.35+Math.random()*.2,c})}blood.push({x:innerWidth/2,y:innerHeight/2,vx:0,vy:0,r:26,life:.25,c:c+'88',mist:1})}
+const blood=[];function bleed(c='#b3001b'){for(let k=0;k<16;k++){const a=Math.random()*7,v=60+Math.random()*260;blood.push({x:VW()/2,y:VH()/2,vx:Math.cos(a)*v,vy:Math.sin(a)*v-60,r:2+Math.random()*4,life:.35+Math.random()*.2,c})}blood.push({x:VW()/2,y:VH()/2,vx:0,vy:0,r:26,life:.25,c:c+'88',mist:1})}
 
 // ---------- training (solo): original box-built robots and creatures that come at you
 const feath=M(0x2b5fa8,0,.8),beakM=M(0xe0a020,0,.6);
@@ -557,16 +575,16 @@ function loop(){
   holder.position.x+=(Math.random()-.5)*shake*.01;holder.position.y+=(Math.random()-.5)*shake*.01;
   g.visible=!sc;$('scope').hidden=!sc;$('cross').style.visibility=sc?'hidden':'';
   const z=1+adsK*(wi==3?1.6:.25),sx=(Math.random()-.5)*shake*8,sy2=(Math.random()-.5)*shake*8,tf=`translate(${sx.toFixed(1)}px,${sy2.toFixed(1)}px) scale(${z.toFixed(3)})`;
-  if(tf!=loop.tf){$('cam').style.transform=$('ov').style.transform=loop.tf=tf}
+  if(tf!=loop.tf){loop.tf=tf;$('ov').style.transform=tf;$('cam').style.transform=(rot?`translate(-50%,-50%) rotate(${-rot}deg) `:'')+tf}
   flash.material.opacity*=.55;star.material.opacity*=.45;flashL.intensity*=.5;
   for(let k=fx.length-1;k>=0;k--){const f=fx[k];f.life-=dt;f.m.position.addScaledVector(f.v,dt);
     if(f.smoke){f.m.scale.multiplyScalar(1.03);f.m.material.opacity=.35*f.life/1.2}else if(f.spark)f.m.material.opacity=f.life/.15;else{f.v.y-=4*dt;f.m.rotation.x+=f.s.x*dt;f.m.rotation.y+=f.s.y*dt}
     if(f.life<=0){f.m.parent.remove(f.m);if(f.smoke||f.spark)f.m.material.dispose();if(!f.m.isSprite)f.m.geometry.dispose();fx.splice(k,1)}}
   R.render(scene,cam);
-  const D=devicePixelRatio;ov.setTransform(D,0,0,D,0,0);ov.clearRect(0,0,innerWidth,innerHeight);
+  const D=devicePixelRatio;ov.setTransform(D,0,0,D,0,0);ov.clearRect(0,0,VW(),VH());
   let on=false;
   if(run&&$('cam').videoWidth)for(const d of dets){
-    const[x,y,w,h]=toScreen(d.b),c=innerWidth/2,m=innerHeight/2,hit=c>x&&c<x+w&&m>y&&m<y+h;on||=hit;
+    const[x,y,w,h]=toScreen(d.b),c=VW()/2,m=VH()/2,hit=c>x&&c<x+w&&m>y&&m<y+h;on||=hit;
     const col=hit?'#ff3b4f':'#ffffffaa',L=Math.min(w,h)*.18;ov.strokeStyle=col;ov.lineWidth=3;ov.beginPath();
     for(const[px,py,sx2,sy2]of[[x,y,1,1],[x+w,y,-1,1],[x,y+h,1,-1],[x+w,y+h,-1,-1]]){ov.moveTo(px+sx2*L,py);ov.lineTo(px,py);ov.lineTo(px,py+sy2*L)}
     ov.stroke();
@@ -578,7 +596,7 @@ function loop(){
   if(run&&botHit())on=true;
   for(const b of bots){if(b.dead)continue;V.copy(b.g.position);V.y+=b.type=='bird'?0:.9;V.project(cam);const back=V.z>1;
     if(!back&&Math.abs(V.x)<1&&Math.abs(V.y)<1)continue;
-    let x=back?-V.x:V.x,y=back?-V.y:V.y;const a=Math.atan2(-y,x),cx=innerWidth/2,cy=innerHeight/2;
+    let x=back?-V.x:V.x,y=back?-V.y:V.y;const a=Math.atan2(-y,x),cx=VW()/2,cy=VH()/2;
     ov.save();ov.translate(cx+Math.cos(a)*(cx-40),cy+Math.sin(a)*(cy-40));ov.rotate(a);ov.fillStyle='#ff3b4fdd';ov.beginPath();ov.moveTo(16,0);ov.lineTo(-8,-11);ov.lineTo(-8,11);ov.fill();ov.restore()}
   $('cross').classList.toggle('on',on);
   requestAnimationFrame(loop);
