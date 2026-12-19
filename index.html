@@ -106,7 +106,7 @@ label{display:block;text-align:left;font-size:14px;color:#c3cffc;margin:6px 0}
   <div id="cols"></div>
   <button class="btn" id="host" style="width:100%">Бөлмө ачуу</button>
   <div class="row"><input id="code" maxlength="4" placeholder="Бөлмө коду" autocapitalize="characters"><button class="btn" id="join">Кошулуу</button></div>
-  <button class="btn ghost" id="solo" style="width:100%">Жалгыз: жандыктарды атуу</button>
+  <button class="btn ghost" id="solo" style="width:100%">Жалгыз: куштарды атуу</button>
   <p id="lmsg"></p>
 </div></div>
 
@@ -248,7 +248,7 @@ function begin(){
   show(null);$('dead').hidden=true;roster();hpbar();setWep(wi);setAds(false);clearBots();if(mode=='solo'){players[me.id].k=0;roster();nextBot=performance.now()+1500}
 }
 function die(by){
-  const k=players[by];$('deadT').textContent='Сени '+(k?k.name:by=='bot'?'жандык':'бирөө')+' атты';$('dead').hidden=false;navigator.vibrate?.([200,100,200]);setAds(false);
+  const k=players[by];$('deadT').textContent='Сени '+(k?k.name:by=='bot'?'куш':'бирөө')+' атты';$('dead').hidden=false;navigator.vibrate?.([200,100,200]);setAds(false);
   let n=5;$('rs').textContent=n;
   const iv=setInterval(()=>{if(!run){clearInterval(iv);return}if(--n>0){$('rs').textContent=n;return}clearInterval(iv);
     alive=true;ammo=W.map(w=>w.mag);$('dead').hidden=true;for(const b of bots)b.next=performance.now()+2500;send({t:'spawn',id:me.id});hpbar();updAmmo()},1000);
@@ -263,8 +263,11 @@ function finish(k){
 const hpbar=()=>{const q=players[me.id];if(q)$('hpb').style.width=q.hp+'%'};
 let feedN=0;function feed(h){const d=document.createElement('div');d.innerHTML=h;$('feed').prepend(d);setTimeout(()=>d.remove(),5000);if($('feed').children.length>4)$('feed').lastChild.remove()}
 let popT;function pop(t){$('pop').textContent=t;$('pop').style.opacity=1;clearTimeout(popT);popT=setTimeout(()=>$('pop').style.opacity=0,700)}
-const hl=document.createElement('label');hl.innerHTML='<input type="checkbox" switch>';hl.style.display='none';document.body.append(hl);
-function buzz(ms){if(navigator.vibrate)navigator.vibrate(ms);else try{hl.click()}catch(e){}}
+function buzz(ms){
+  if(navigator.vibrate){navigator.vibrate(ms);return}
+  // iPhone Safari has no vibrate API; toggling a hidden switch gives a system haptic tick (iOS 18+, only inside a tap)
+  try{const l=document.createElement('label');l.ariaHidden='true';l.style.display='none';l.innerHTML='<input type="checkbox" switch>';document.head.append(l);l.click();l.remove()}catch(e){}
+}
 function hurt(){$('hit').style.opacity=1;setTimeout(()=>$('hit').style.opacity=0,220);buzz(120);play('hit')||thump();shake=Math.max(shake,.6)}
 
 // ---------- sound: recorded samples (snd/), synthesised fallback until they load
@@ -450,34 +453,21 @@ function tracer(to){const m=limb(scene,new T.MeshBasicMaterial({color:0xffe09a,t
 const blood=[];function bleed(c='#b3001b'){for(let k=0;k<16;k++){const a=Math.random()*7,v=60+Math.random()*260;blood.push({x:innerWidth/2,y:innerHeight/2,vx:Math.cos(a)*v,vy:Math.sin(a)*v-60,r:2+Math.random()*4,life:.35+Math.random()*.2,c})}blood.push({x:innerWidth/2,y:innerHeight/2,vx:0,vy:0,r:26,life:.25,c:c+'88',mist:1})}
 
 // ---------- training (solo): original box-built robots and creatures that come at you
-const eyeM=new T.MeshStandardMaterial({color:0xff2a2a,emissive:0xff0000});
-const fur=M(0x6b6258,0,.9),furD=M(0x3b342e,0,.9),chit=M(0x1d1a18,.2,.45),feath=M(0x2b5fa8,0,.8),beakM=M(0xe0a020,0,.6);
-const KIND={wolf:{n:'карышкыр',hp:60},spider:{n:'жөргөмүш',hp:80},bird:{n:'куш',hp:25}};
+const feath=M(0x2b5fa8,0,.8),beakM=M(0xe0a020,0,.6);
+const KIND={bird:{n:'куш',hp:25}};
 let bots=[],nextBot=0,botK=0;
 function makeBot(type){
-  const g=new T.Group(),b={g,type,parts:[],legs:[],wings:[],hp:KIND[type].hp,dead:0,ph:Math.random()*6};
+  const g=new T.Group(),b={g,type,parts:[],wings:[],hp:KIND[type].hp,dead:0,ph:Math.random()*6};
   const add=(o,head=0)=>{o.userData.bot=b;o.userData.head=head;b.parts.push(o);return o};
   const ball=(par,m,r,x,y,z,sx=1,sy=1,sz=1,head=0)=>{const o=new T.Mesh(new T.SphereGeometry(r,16,12),m);o.position.set(x,y,z);o.scale.set(sx,sy,sz);par.add(o);return add(o,head)};
-  if(type=='wolf'){
-    add(box(g,fur,.3,.32,.85,0,.62,0));add(box(g,fur,.24,.24,.3,0,.82,.5),1);add(box(g,furD,.13,.11,.22,0,.76,.72),1);
-    add(box(g,furD,.06,.11,.04,-.08,.99,.46),1);add(box(g,furD,.06,.11,.04,.08,.99,.46),1);add(box(g,fur,.07,.07,.38,0,.74,-.58,-.6));
-    for(const x of[-.07,.07])box(g,eyeM,.04,.03,.02,x,.87,.65);
-    for(const[x,z]of[[-.1,.32],[.1,.32],[-.1,-.32],[.1,-.32]]){const l=new T.Group();l.position.set(x,.5,z);g.add(l);add(box(l,furD,.08,.5,.08,0,-.25,0));b.legs.push(l)}
-  }else if(type=='spider'){
-    ball(g,chit,.26,0,.45,.12,1,.8,1,1);ball(g,chit,.38,0,.6,-.42,1,.85,1.2);
-    for(const x of[-.08,-.03,.03,.08])box(g,eyeM,.035,.035,.02,x,.52,.37);
-    for(const sd of[-1,1])for(let k=0;k<4;k++){const l=new T.Group();l.position.set(sd*.2,.45,.3-k*.17);l.rotation.y=sd*(k-1.5)*.35;g.add(l);
-      add(limb(l,chit,[0,0,0],[sd*.42,.28,0],.03));add(limb(l,chit,[sd*.42,.28,0],[sd*.75,-.45,0],.022));b.legs.push(l)}
-  }else{ // bird
-    ball(g,feath,.13,0,0,0,1,1,1.7);ball(g,feath,.09,0,.07,.24,1,1,1,1);
-    const bk=new T.Mesh(new T.ConeGeometry(.03,.1,8),beakM);bk.rotation.x=Math.PI/2;bk.position.set(0,.06,.36);g.add(bk);add(bk,1);
-    for(const sd of[-1,1]){const w=new T.Group();w.position.set(sd*.1,.03,0);g.add(w);add(box(w,feath,.55,.02,.22,sd*.28,0,0));w.userData.sd=sd;b.wings.push(w)}
-  }
-  return b;
+  ball(g,feath,.13,0,0,0,1,1,1.7);ball(g,feath,.09,0,.07,.24,1,1,1,1);
+  const bk=new T.Mesh(new T.ConeGeometry(.03,.1,8),beakM);bk.rotation.x=Math.PI/2;bk.position.set(0,.06,.36);g.add(bk);add(bk,1);
+  for(const sd of[-1,1]){const w=new T.Group();w.position.set(sd*.1,.03,0);g.add(w);add(box(w,feath,.55,.02,.22,sd*.28,0,0));w.userData.sd=sd;b.wings.push(w)}
+  g.scale.setScalar(1.6);return b;
 }
 function spawnBot(type){
-  const r=Math.random();type??=r<.4?'wolf':r<.7?'spider':'bird';const b=makeBot(type),v=cam.getWorldDirection(new T.Vector3());
-  b.a=Math.atan2(-v.x,-v.z)+(Math.random()-.5)*2;b.r=type=='bird'?5:8+Math.random()*3;
+  type??='bird';const b=makeBot(type),v=cam.getWorldDirection(new T.Vector3());
+  b.a=Math.atan2(-v.x,-v.z)+(Math.random()-.5)*2;b.r=4+Math.random()*2;
   b.dir=Math.random()<.5?1:-1;b.next=performance.now()+2000+Math.random()*1500;b.g.position.set(-Math.sin(b.a)*b.r,-1.4,-Math.cos(b.a)*b.r);
   scene.add(b.g);bots.push(b);
 }
@@ -498,23 +488,14 @@ function updBots(now,dt){
   if(bots.filter(b=>!b.dead).length<want&&now>nextBot){spawnBot();nextBot=now+2500}
   for(let k=bots.length-1;k>=0;k--){const b=bots[k],P=b.g.position;
     if(b.dead){
-      if(b.type=='bird'){P.y=Math.max(-1.35,P.y-dt*4);b.g.rotation.z+=dt*6}
-      else if(b.g.rotation.z<1.4)b.g.rotateZ(dt*4);
+      P.y=Math.max(-1.35,P.y-dt*4);b.g.rotation.z+=dt*6;
       if(now-b.dead>2000){scene.remove(b.g);bots.splice(k,1)}continue}
-    const step=Math.sin(t*(b.type=='spider'?14:11)+b.ph);
-    b.legs.forEach((l,i)=>l.rotation.x=step*(i%2?.5:-.5));b.wings.forEach(w=>w.rotation.z=w.userData.sd*Math.sin(t*16+b.ph)*.8);
-    if(b.type=='bird'){
-      // circles round you, dips in close every few seconds to peck
-      const near=Math.max(0,Math.sin(t*.6+b.ph))**6;b.r=5-3.7*near;b.a+=b.dir*dt*1.4;
+    b.wings.forEach(w=>w.rotation.z=w.userData.sd*Math.sin(t*16+b.ph)*.8);
+    // circles round you, dips in close every few seconds to peck
+      const near=Math.max(0,Math.sin(t*.6+b.ph))**6;b.r=5-3.7*near;b.a+=b.dir*dt*.45;
       P.set(-Math.sin(b.a)*b.r,.6+Math.sin(t*1.7+b.ph)*.4-near*.9,-Math.cos(b.a)*b.r);
       b.g.lookAt(-Math.sin(b.a+b.dir*.2)*b.r,P.y,-Math.cos(b.a+b.dir*.2)*b.r);
-      if(alive&&b.r<1.6&&now>b.next){b.next=now+1500;tone(2600,.06,'triangle',.2);tone(3100,.06,'triangle',.2,.08);bite(4)}
-    }else{ // wolf / spider run in, then bite
-      const sp=b.type=='wolf'?2.6:1.3;b.a+=Math.sin(t*1.3+b.ph)*dt*.25;
-      if(b.r>1.5)b.r-=sp*dt;else b.legs.forEach(l=>l.rotation.x*=.2);
-      P.set(-Math.sin(b.a)*b.r,-1.4,-Math.cos(b.a)*b.r);b.g.lookAt(0,-1.4,0);
-      if(alive&&b.r<=1.5&&now>b.next){b.next=now+1100;b.type=='wolf'?(tone(150,.35,'sawtooth',.3),tone(110,.3,'sawtooth',.25,.05)):tone(90,.25,'square',.25);bite(b.type=='wolf'?9:12)}
-    }
+      if(alive&&b.r<1.6&&now>b.next){b.next=now+2500;tone(2600,.06,'triangle',.2);tone(3100,.06,'triangle',.2,.08);bite(4)}
   }
 }
 
@@ -539,7 +520,7 @@ function fire(){
     const dmg=Math.round(w.dmg*(t.head?1.6:1));
     const kill=bt&&bt.b.hp<=dmg||t.d?.who&&t.d.who.hp<=dmg;
     $('hm').classList.toggle('head',t.head);$('hm').classList.toggle('kill',!!kill);$('hm').style.opacity=1;clearTimeout(fire.hm);fire.hm=setTimeout(()=>$('hm').style.opacity=0,kill?400:150);
-    tone(t.head?1900:1500,.03,'square',.12,.04);bleed(bt?.b.type=='spider'?'#5aa02c':undefined);
+    tone(t.head?1900:1500,.03,'square',.12,.04);bleed();
     if(bt){bt.b.hp-=dmg;if(bt.b.hp<=0)botDie(bt.b,t.head);else pop((t.head?'Башка! ':'')+'+'+dmg)}
     else if(mode=='solo')pop((t.head?'Башка! ':'')+'+'+dmg);
     else if(t.d.who&&!mate(t.d.who))send({t:'hit',from:me.id,to:t.d.who.id,dmg,w:wi,head:t.head});
