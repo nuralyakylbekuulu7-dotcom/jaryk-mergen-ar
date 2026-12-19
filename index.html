@@ -248,10 +248,10 @@ function begin(){
   show(null);$('dead').hidden=true;roster();hpbar();setWep(wi);setAds(false);clearBots();if(mode=='solo'){players[me.id].k=0;roster();nextBot=performance.now()+1500}
 }
 function die(by){
-  const k=players[by];$('deadT').textContent='Сени '+(k?k.name:by=='bot'?'куш':'бирөө')+' атты';$('dead').hidden=false;navigator.vibrate?.([200,100,200]);setAds(false);
+  const k=players[by];$('deadT').textContent='Сени '+(k?k.name:'бирөө')+' атты';$('dead').hidden=false;navigator.vibrate?.([200,100,200]);setAds(false);
   let n=5;$('rs').textContent=n;
   const iv=setInterval(()=>{if(!run){clearInterval(iv);return}if(--n>0){$('rs').textContent=n;return}clearInterval(iv);
-    alive=true;ammo=W.map(w=>w.mag);$('dead').hidden=true;for(const b of bots)b.next=performance.now()+2500;send({t:'spawn',id:me.id});hpbar();updAmmo()},1000);
+    alive=true;ammo=W.map(w=>w.mag);$('dead').hidden=true;send({t:'spawn',id:me.id});hpbar();updAmmo()},1000);
 }
 function finish(k){
   run=false;started=false;trig=false;
@@ -263,11 +263,10 @@ function finish(k){
 const hpbar=()=>{const q=players[me.id];if(q)$('hpb').style.width=q.hp+'%'};
 let feedN=0;function feed(h){const d=document.createElement('div');d.innerHTML=h;$('feed').prepend(d);setTimeout(()=>d.remove(),5000);if($('feed').children.length>4)$('feed').lastChild.remove()}
 let popT;function pop(t){$('pop').textContent=t;$('pop').style.opacity=1;clearTimeout(popT);popT=setTimeout(()=>$('pop').style.opacity=0,700)}
-function buzz(ms){
-  if(navigator.vibrate){navigator.vibrate(ms);return}
-  // iPhone Safari has no vibrate API; toggling a hidden switch gives a system haptic tick (iOS 18+, only inside a tap)
-  try{const l=document.createElement('label');l.ariaHidden='true';l.style.display='none';l.innerHTML='<input type="checkbox" switch>';document.head.append(l);l.click();l.remove()}catch(e){}
-}
+const buzz=ms=>navigator.vibrate?.(ms);
+// iPhone Safari has no vibrate API; toggling a hidden switch gives a system haptic tick (iOS 18+).
+// Safari only allows it on finger lift (touchend), not on touch down, so it is called from there.
+function tick(){if(navigator.vibrate)return;try{const l=document.createElement('label');l.ariaHidden='true';l.style.display='none';l.innerHTML='<input type="checkbox" switch>';document.head.append(l);l.click();l.remove()}catch(e){}}
 function hurt(){$('hit').style.opacity=1;setTimeout(()=>$('hit').style.opacity=0,220);buzz(120);play('hit')||thump();shake=Math.max(shake,.6)}
 
 // ---------- sound: recorded samples (snd/), synthesised fallback until they load
@@ -468,7 +467,7 @@ function makeBot(type){
 function spawnBot(type){
   type??='bird';const b=makeBot(type),v=cam.getWorldDirection(new T.Vector3());
   b.a=Math.atan2(-v.x,-v.z)+(Math.random()-.5)*2;b.r=4+Math.random()*2;
-  b.dir=Math.random()<.5?1:-1;b.next=performance.now()+2000+Math.random()*1500;b.g.position.set(-Math.sin(b.a)*b.r,-1.4,-Math.cos(b.a)*b.r);
+  b.dir=Math.random()<.5?1:-1;b.g.position.set(-Math.sin(b.a)*b.r,-1.4,-Math.cos(b.a)*b.r);
   scene.add(b.g);bots.push(b);
 }
 function clearBots(){for(const b of bots)scene.remove(b.g);bots=[];botK=0}
@@ -481,7 +480,6 @@ function botDie(b,head){
   b.dead=performance.now();botK++;const q=players[me.id];q.k++;roster();
   feed(`${esc(me.name)} → ${KIND[b.type].n} <small>(${W[wi].n}${head?', башка':''})</small>`);tone(880,.08,'triangle',.25);tone(1320,.12,'triangle',.25,.09);pop('АТТЫҢ!');
 }
-function bite(dmg){const q=players[me.id];q.hp=Math.max(0,q.hp-dmg);hurt();hpbar();if(q.hp<=0){alive=false;die('bot')}}
 function updBots(now,dt){
   if(mode!='solo'||!run)return;
   const want=Math.min(5,2+(botK/4|0)),t=now/1000;
@@ -491,11 +489,10 @@ function updBots(now,dt){
       P.y=Math.max(-1.35,P.y-dt*4);b.g.rotation.z+=dt*6;
       if(now-b.dead>2000){scene.remove(b.g);bots.splice(k,1)}continue}
     b.wings.forEach(w=>w.rotation.z=w.userData.sd*Math.sin(t*16+b.ph)*.8);
-    // circles round you, dips in close every few seconds to peck
+    // circles round you, swooping in close every few seconds
       const near=Math.max(0,Math.sin(t*.6+b.ph))**6;b.r=5-3.7*near;b.a+=b.dir*dt*.45;
       P.set(-Math.sin(b.a)*b.r,.6+Math.sin(t*1.7+b.ph)*.4-near*.9,-Math.cos(b.a)*b.r);
       b.g.lookAt(-Math.sin(b.a+b.dir*.2)*b.r,P.y,-Math.cos(b.a+b.dir*.2)*b.r);
-      if(alive&&b.r<1.6&&now>b.next){b.next=now+2500;tone(2600,.06,'triangle',.2);tone(3100,.06,'triangle',.2,.08);bite(4)}
   }
 }
 
@@ -531,6 +528,7 @@ function fire(){
 }
 $('fire').addEventListener('pointerdown',e=>{e.stopPropagation();audio();trig=true;fire()});
 for(const ev of['pointerup','pointercancel','pointerleave'])$('fire').addEventListener(ev,()=>trig=false);
+$('fire').addEventListener('touchend',tick);
 $('rel').addEventListener('pointerdown',e=>{e.stopPropagation();reload()});
 function setAds(on){ads=on&&!reloading&&alive;$('ads').classList.toggle('on',ads)}
 $('ads').addEventListener('pointerdown',e=>{e.stopPropagation();audio();setAds(!ads)});
