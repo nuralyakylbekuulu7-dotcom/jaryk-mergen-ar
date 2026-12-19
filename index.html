@@ -269,7 +269,7 @@ let feedN=0;function feed(h){const d=document.createElement('div');d.innerHTML=h
 let popT;function pop(t){$('pop').textContent=t;$('pop').style.opacity=1;clearTimeout(popT);popT=setTimeout(()=>$('pop').style.opacity=0,700)}
 const buzz=ms=>navigator.vibrate?.(ms);
 // iPhone Safari has no vibrate API; toggling a hidden switch gives a system haptic tick (iOS 18+).
-// Safari only allows it on finger lift (touchend), not on touch down, so it is called from there.
+// Called from the fire button's touch handlers.
 function tick(){if(navigator.vibrate)return;try{const l=document.createElement('label');l.ariaHidden='true';l.style.display='none';l.innerHTML='<input type="checkbox" switch>';document.head.append(l);l.click();l.remove()}catch(e){}}
 function hurt(){$('hit').style.opacity=1;setTimeout(()=>$('hit').style.opacity=0,220);buzz(120);play('hit')||thump();shake=Math.max(shake,.6)}
 
@@ -546,7 +546,8 @@ function fire(){
 }
 $('fire').addEventListener('pointerdown',e=>{e.stopPropagation();audio();trig=true;fire()});
 for(const ev of['pointerup','pointercancel','pointerleave'])$('fire').addEventListener(ev,()=>trig=false);
-$('fire').addEventListener('touchend',tick);
+// tick on press; Safari may only honour it on lift, so lift ticks too (a second, recoil-like tap)
+$('fire').addEventListener('touchstart',tick,{passive:true});$('fire').addEventListener('touchend',tick);
 $('rel').addEventListener('pointerdown',e=>{e.stopPropagation();reload()});
 function setAds(on){ads=on&&!reloading&&alive;$('ads').classList.toggle('on',ads)}
 $('ads').addEventListener('pointerdown',e=>{e.stopPropagation();audio();setAds(!ads)});
